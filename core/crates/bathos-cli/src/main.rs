@@ -424,13 +424,13 @@ enum ModelAction {
         #[arg(long)]
         wave: Option<String>,
     },
-    /// 현재 세션의 실제 백엔드(session_backend)를 판별해 plan에 기록한다
-    /// (env `ANTHROPIC_BASE_URL` 호스트로 claude|glm|kimi|deepseek|qwen 판별).
+    /// Detect the session backend and stamp it into the plan. Reads the `ANTHROPIC_BASE_URL`
+    /// host: claude|glm|kimi|deepseek|qwen|gemini.
     Detect,
-    /// env-global 런타임(glm/kimi/deepseek/qwen) 혼합 배치 규칙 + 세션-백엔드 전환 게이트를
-    /// 검증한다(§4-6). PASS=exit 0 / 위반=exit 2 + 해소 선택지.
+    /// Validate the env-global mixing rules (glm/kimi/deepseek/qwen/gemini) and the
+    /// session-backend transition gate (§4-6). PASS=exit 0, violation=exit 2 with options.
     Validate {
-        /// 검증 대상 웨이브 (예: W5). 미지정 시 plan에 등재된 모든 역할을 대상으로 검증.
+        /// Wave to validate (e.g. W5). Without it, every role registered in the plan.
         #[arg(long)]
         wave: Option<String>,
     },
@@ -448,7 +448,7 @@ enum ModelAction {
     /// `--via settings`(Tier-S 일시 주입)는 story M5에서 개방 — 단 복귀 소거
     /// (`switch claude --apply`)은 이 스토리에서 선행 구현됨.
     Switch {
-        /// 전환 대상 런타임 (claude|glm|kimi|deepseek|qwen — codex는 미지원)
+        /// Target runtime: claude|glm|kimi|deepseek|qwen|gemini. Codex is not supported.
         runtime: String,
         /// 모델 핀 — `ANTHROPIC_MODEL` env로 전달(호환 엔드포인트 경유 동작은 [미확인 V-8]
         /// 경고 병기). 생략 시 핀 없음(GLM은 Z.ai 별칭 매핑으로 카탈로그 최신 자동 적용).
@@ -595,7 +595,7 @@ enum KeyAction {
     /// 키는 감사로그 평문 유출이다(L19). 위치 인자로 키를 넘기면 값 에코 없이
     /// `E-KEY-ARGV`(exit 2)로 거부한다.
     Set {
-        /// 키 등록 대상 런타임 (glm|kimi|deepseek|qwen — claude/codex는 거부)
+        /// Key runtime: glm|kimi|deepseek|qwen|gemini. Claude/codex are rejected.
         runtime: String,
         /// (reject 전용 슬롯) 이 위치에 온 값은 절대 소비되지 않고 `E-KEY-ARGV`로 거부된다.
         /// 오류 메시지에도 값이 에코되지 않는다(E9 — 에러에 키가 비치면 그 자체가 유출).
@@ -616,7 +616,7 @@ enum KeyAction {
     },
     /// 등록 키 파일을 삭제하고 audit `key.rm`을 남긴다. 부재 시 "등재 없음"(exit 0, 무변화).
     Rm {
-        /// 삭제 대상 런타임 (glm|kimi|deepseek|qwen)
+        /// Runtime to delete: glm|kimi|deepseek|qwen|gemini.
         runtime: String,
     },
     /// 유출 검사 — 등록 키의 **리터럴 값 정확 일치**를 저장소 트리 + `.claude/settings*.json`
@@ -1812,6 +1812,15 @@ fn switch_paste_commands(target: Runtime, model_pin: Option<&str>) -> Vec<String
                 lines.push(format!("# {l}"));
             }
         }
+        Runtime::Gemini => {
+            lines.push("# Gemini (로컬 번역 프록시 — scripts/gemini-env.sh)".to_string());
+            lines.push("source ~/.bathos/gemini.env && source scripts/gemini-env.sh".to_string());
+            lines.push(
+                "# Gemini는 공식 Anthropic 호환 엔드포인트가 없습니다 — 로컬 번역 프록시 \
+                 (LiteLLM, 포트 4010)가 실행 중이어야 합니다."
+                    .to_string(),
+            );
+        }
         // Unreachable through run_switch (claude uses return_paste_commands, codex is
         // rejected before planning) — arm kept total.
         Runtime::Claude | Runtime::Codex => {
@@ -1839,6 +1848,12 @@ fn return_paste_commands(measured: SessionBackend) -> Vec<String> {
         SessionBackend::Glm => {
             lines.push(
                 "scripts/glm-env.sh --unset     # 현재 셸의 GLM env 해제 [실측 — 스크립트 6·13행에 --unset 실존]"
+                    .to_string(),
+            );
+        }
+        SessionBackend::Gemini => {
+            lines.push(
+                "scripts/gemini-env.sh --unset     # 현재 셸의 Gemini 프록시 env 해제 [스크립트에 --unset 실존]"
                     .to_string(),
             );
         }

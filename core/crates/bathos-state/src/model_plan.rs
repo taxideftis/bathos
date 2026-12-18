@@ -53,6 +53,11 @@ pub const SCHEMA_ID: &str = "bathos/model-plan@1";
 ///   process, not just this role" — adding a fifth such vendor later means adding one enum
 ///   variant + one arm each in `is_env_global`/`env_backend`/`parse`/`as_str`, never new
 ///   branching logic in [`validate_wave`].
+/// - `Gemini` — reached through a local translation proxy, not a vendor endpoint. Google
+///   provides no official Anthropic-compatible endpoint (verified 2026-12-18). BATHOS
+///   standardizes on the LiteLLM proxy on port 4010 (`scripts/gemini-env.sh`). The proxy URL
+///   rides the same process-wide `ANTHROPIC_BASE_URL` swap, so all env-global mixing rules
+///   apply unchanged. See [`SessionBackend::detect_from_base_url`] for port-based detection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Runtime {
@@ -62,6 +67,7 @@ pub enum Runtime {
     Kimi,
     Deepseek,
     Qwen,
+    Gemini,
 }
 
 impl Runtime {
@@ -75,9 +81,10 @@ impl Runtime {
             "kimi" => Ok(Runtime::Kimi),
             "deepseek" => Ok(Runtime::Deepseek),
             "qwen" => Ok(Runtime::Qwen),
+            "gemini" => Ok(Runtime::Gemini),
             other => Err(format!(
                 "[E-MODEL-RUNTIME-INVALID] 알 수 없는 runtime '{other}' \
-                 (claude|glm|codex|kimi|deepseek|qwen 중 하나)"
+                 (claude|glm|codex|kimi|deepseek|qwen|gemini 중 하나)"
             )),
         }
     }
@@ -90,6 +97,7 @@ impl Runtime {
             Runtime::Kimi => "kimi",
             Runtime::Deepseek => "deepseek",
             Runtime::Qwen => "qwen",
+            Runtime::Gemini => "gemini",
         }
     }
 
@@ -102,7 +110,7 @@ impl Runtime {
     pub fn is_env_global(&self) -> bool {
         matches!(
             self,
-            Runtime::Glm | Runtime::Kimi | Runtime::Deepseek | Runtime::Qwen
+            Runtime::Glm | Runtime::Kimi | Runtime::Deepseek | Runtime::Qwen | Runtime::Gemini
         )
     }
 
@@ -118,6 +126,7 @@ impl Runtime {
             Runtime::Kimi => Some(SessionBackend::Kimi),
             Runtime::Deepseek => Some(SessionBackend::Deepseek),
             Runtime::Qwen => Some(SessionBackend::Qwen),
+            Runtime::Gemini => Some(SessionBackend::Gemini),
             Runtime::Claude | Runtime::Codex => None,
         }
     }
@@ -137,6 +146,7 @@ pub enum SessionBackend {
     Kimi,
     Deepseek,
     Qwen,
+    Gemini,
 }
 
 impl SessionBackend {
@@ -148,6 +158,13 @@ impl SessionBackend {
     /// unrecognized/unset host falls back to `Claude` — lenient by design (§A1.1 "honest limits":
     /// a typo'd or future host must never silently become an *error*, only an
     /// under-detection).
+    ///
+    /// **Gemini matches the local translation proxy, not a Google host.** Google has no
+    /// official Anthropic-compatible endpoint, so there is no Google host to match on.
+    /// `scripts/gemini-env.sh` standardizes the proxy on port 4010. Any loopback URL on that
+    /// port is classified as Gemini. This is convention-based detection, not a vendor fact.
+    /// Honest limits: a proxy on a different port falls back to `Claude` (lenient
+    /// under-detection), and an unrelated local service on 4010 would be mis-detected.
     ///
     /// **Qwen matches two known URL shapes, not one** — `assets/model-catalog.json`'s
     /// `_url_discrepancy` note (added independently, in parallel, by the lead) found that
@@ -166,6 +183,13 @@ impl SessionBackend {
             Some(url) if url.contains("dashscope") || url.contains("maas.aliyuncs.com") => {
                 SessionBackend::Qwen
             }
+            Some(url)
+                if url.contains("127.0.0.1:4010")
+                    || url.contains("localhost:4010")
+                    || url.contains("0.0.0.0:4010") =>
+            {
+                SessionBackend::Gemini
+            }
             _ => SessionBackend::Claude,
         }
     }
@@ -177,6 +201,7 @@ impl SessionBackend {
             SessionBackend::Kimi => "kimi",
             SessionBackend::Deepseek => "deepseek",
             SessionBackend::Qwen => "qwen",
+            SessionBackend::Gemini => "gemini",
         }
     }
 
@@ -189,6 +214,7 @@ impl SessionBackend {
             SessionBackend::Kimi => Some(Runtime::Kimi),
             SessionBackend::Deepseek => Some(Runtime::Deepseek),
             SessionBackend::Qwen => Some(Runtime::Qwen),
+            SessionBackend::Gemini => Some(Runtime::Gemini),
         }
     }
 }
@@ -668,6 +694,13 @@ pub fn env_endpoint_hint(runtime: Runtime) -> &'static str {
              (⚠ 두 URL 형태가 자료마다 다름 — assets/model-catalog.json qwen._url_discrepancy \
              참고, 사용 전 Model Studio 콘솔에서 실제 엔드포인트 확인 필요)"
         }
+        Runtime::Gemini => {
+            // No official Anthropic-compatible endpoint exists. The connection is the local
+            // translation proxy on the BATHOS-convention port, set by scripts/gemini-env.sh.
+            // This is not a vendor URL and is stated as such.
+            "http://127.0.0.1:4010 (로컬 번역 프록시 — scripts/gemini-env.sh; \
+             Gemini는 공식 Anthropic 호환 엔드포인트가 없어 프록시 경유 필수)"
+        }
         Runtime::Claude | Runtime::Codex => "(env-global 아님 — 해당 없음)",
     }
 }
@@ -687,7 +720,9 @@ pub fn env_endpoint_hint(runtime: Runtime) -> &'static str {
 pub fn env_auth_var(runtime: Runtime) -> &'static str {
     match runtime {
         Runtime::Deepseek => "ANTHROPIC_API_KEY",
-        Runtime::Glm | Runtime::Kimi | Runtime::Qwen => "ANTHROPIC_AUTH_TOKEN",
+        // Gemini: the proxy may not validate the client token, but Claude Code needs the var
+        // set. BATHOS_GEMINI_KEY carries the value.
+        Runtime::Glm | Runtime::Kimi | Runtime::Qwen | Runtime::Gemini => "ANTHROPIC_AUTH_TOKEN",
         Runtime::Claude | Runtime::Codex => "(env-global 아님 — 해당 없음)",
     }
 }
@@ -1320,6 +1355,7 @@ mod tests {
             (Runtime::Kimi, SessionBackend::Kimi),
             (Runtime::Deepseek, SessionBackend::Deepseek),
             (Runtime::Qwen, SessionBackend::Qwen),
+            (Runtime::Gemini, SessionBackend::Gemini),
         ] {
             let mut plan = plan_with_role("stephen-ml-engineer", runtime, None);
             plan.session_backend = backend;
@@ -1464,17 +1500,19 @@ mod tests {
         assert_eq!(Runtime::parse("KIMI").unwrap(), Runtime::Kimi);
         assert_eq!(Runtime::parse("deepseek").unwrap(), Runtime::Deepseek);
         assert_eq!(Runtime::parse("Qwen").unwrap(), Runtime::Qwen);
+        assert_eq!(Runtime::parse("Gemini").unwrap(), Runtime::Gemini);
         assert!(Runtime::parse("bogus").is_err());
     }
 
     #[test]
-    fn is_env_global_is_true_only_for_the_four_process_wide_runtimes() {
+    fn is_env_global_is_true_only_for_the_five_process_wide_runtimes() {
         assert!(!Runtime::Claude.is_env_global());
         assert!(!Runtime::Codex.is_env_global());
         assert!(Runtime::Glm.is_env_global());
         assert!(Runtime::Kimi.is_env_global());
         assert!(Runtime::Deepseek.is_env_global());
         assert!(Runtime::Qwen.is_env_global());
+        assert!(Runtime::Gemini.is_env_global());
     }
 
     #[test]
@@ -1484,6 +1522,7 @@ mod tests {
             Runtime::Kimi,
             Runtime::Deepseek,
             Runtime::Qwen,
+            Runtime::Gemini,
         ] {
             let backend = r
                 .env_backend()
@@ -1505,6 +1544,7 @@ mod tests {
         for r in [Runtime::Glm, Runtime::Kimi, Runtime::Qwen] {
             assert_eq!(env_auth_var(r), "ANTHROPIC_AUTH_TOKEN");
         }
+        assert_eq!(env_auth_var(Runtime::Gemini), "ANTHROPIC_AUTH_TOKEN");
     }
 
     #[test]
@@ -1521,6 +1561,38 @@ mod tests {
         let hint = env_endpoint_hint(Runtime::Qwen);
         assert!(hint.contains("dashscope"));
         assert!(hint.contains("maas.aliyuncs.com"));
+    }
+
+    // ── Gemini proxy detection (convention-based, port 4010) ─────────────────
+
+    #[test]
+    fn session_backend_detects_gemini_from_bathos_proxy_port() {
+        assert_eq!(
+            SessionBackend::detect_from_base_url(Some("http://127.0.0.1:4010")),
+            SessionBackend::Gemini
+        );
+        assert_eq!(
+            SessionBackend::detect_from_base_url(Some("http://localhost:4010")),
+            SessionBackend::Gemini
+        );
+        assert_eq!(
+            SessionBackend::detect_from_base_url(Some("http://0.0.0.0:4010")),
+            SessionBackend::Gemini
+        );
+    }
+
+    #[test]
+    fn session_backend_loopback_other_port_undershoots_to_claude_lenient() {
+        // Honest limits: a Gemini proxy on a non-convention port is under-detected (lenient
+        // fallback to Claude), never an error — and an unrelated remote URL is not Gemini.
+        assert_eq!(
+            SessionBackend::detect_from_base_url(Some("http://127.0.0.1:4000")),
+            SessionBackend::Claude
+        );
+        assert_eq!(
+            SessionBackend::detect_from_base_url(Some("https://generativelanguage.googleapis.com")),
+            SessionBackend::Claude
+        );
     }
 
     // ── backup_corrupt ────────────────────────────────────────────────────────

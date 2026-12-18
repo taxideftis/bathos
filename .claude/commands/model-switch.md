@@ -1,6 +1,6 @@
 ---
 description: "BATHOS 모델 전환 — 지금 이 세션의 백엔드를 당장 바꾸거나 복귀 (dry-run→확인 1회→apply, 판단은 전부 bathos CLI)"
-argument-hint: "[<runtime>] [model] — glm|kimi|deepseek|qwen|codex|claude (인자 생략 시 상태+전환 선택지 제시)"
+argument-hint: "[<runtime>] [model] — glm|kimi|deepseek|qwen|gemini|codex|claude (인자 생략 시 상태+전환 선택지 제시)"
 allowed-tools: Bash
 model: sonnet
 ---
