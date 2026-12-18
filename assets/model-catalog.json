@@ -2,12 +2,13 @@
   "$schema": "bathos:model-catalog@1",
   "_comment": "BATHOS 모델 카탈로그 — /model-config 와 각 /waveN-… 의 모델 선택 UI가 참조하는 '선택지 목록'이다. 이것은 제약이 아니라 편의다: model-plan.json 의 `model` 필드에는 allowlist 가 없으므로 여기 없는 ID(구형·저가 모델 포함)도 그대로 동작한다. 새 모델이 나오면 이 파일만 고치면 되고 엔진 재빌드가 필요 없다(w2-panes-model-design-kr.md §A1.2 '풀 ID는 버전 유동' 방침 계승).",
   "_verification_policy": "각 항목의 `verified` 는 '프로바이더 공식 문서에서 직접 확인했는가'를 뜻한다. false = 미확인 — 사용 전 `docs` URL 에서 반드시 재확인할 것. 확인되지 않은 ID를 지어내지 않는다(CLAUDE.md §4 수치 날조 금지). 모델 ID는 빠르게 변하므로 이 파일은 스냅샷이다.",
-  "updated": "2026-09-09",
+  "updated": "2026-12-18",
 
   "mechanisms": {
     "native": "Claude Code 기본 백엔드. 역할별 model 지정이 그대로 적용된다.",
     "env-swap": "ANTHROPIC_BASE_URL + 인증 토큰 환경변수를 바꿔 Claude Code 가 그 프로바이더의 Anthropic 호환 엔드포인트를 보게 한다. 환경변수는 프로세스 전역이므로 한 세션에서 두 env-swap 프로바이더를 동시에 쓸 수 없다(ADR-D-0005, w2-panes-model-design-kr.md 실측 F2). 웨이브별 지정은 '선언 + 전환 게이트'로만 의미를 갖는다.",
-    "subprocess": "역할을 별도 CLI 프로세스로 위임한다. env 충돌이 없어 같은 배치에서 claude 와 공존 가능하다(ADR-D-0006)."
+    "subprocess": "역할을 별도 CLI 프로세스로 위임한다. env 충돌이 없어 같은 배치에서 claude 와 공존 가능하다(ADR-D-0006).",
+    "proxy": "Anthropic 형식 요청을 타 포맷으로 번역하는 로컬 프록시(예: LiteLLM proxy)를 경유한다. ANTHROPIC_BASE_URL 을 프록시(loopback)로 스왑하므로 프로세스 전역 제약(env-swap 과 동일)을 따른다. Gemini 만이 이 경로를 쓴다 — 공식 Anthropic 호환 엔드포인트 부재(2026-12-18 검증)."
   },
 
   "providers": {
@@ -116,6 +117,24 @@
         { "id": "qwen-turbo",   "tier": "legacy",   "verified": true,  "source": "alibabacloud.com/help/en/model-studio" },
         { "id": "qwen-flash",   "tier": "fast",     "verified": true,  "source": "alibabacloud.com/help/en/model-studio" },
         { "id": "qwen3.6-flash", "tier": "fast", "verified": false, "source": "공식 페이지 2곳이 qwen3.6-flash 와 qwen3.5-flash 로 서로 다르게 표기 — 어느 쪽이 현재인지 미확정. 사용 전 모델 목록·가격 페이지에서 직접 확인할 것" }
+      ]
+    },
+
+    "gemini": {
+      "label": "Google Gemini (로컬 번역 프록시 경유)",
+      "runtime": "gemini",
+      "mechanism": "proxy",
+      "env": {
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:4010",
+        "ANTHROPIC_AUTH_TOKEN": "<BATHOS_GEMINI_KEY>"
+      },
+      "helper": "source scripts/gemini-env.sh  (로컬 번역 프록시(LiteLLM, 포트 4010) 기동 확인 + env 주입)",
+      "docs": "https://docs.litellm.ai/docs/providers/gemini",
+      "notes": "⚠️ Gemini API에는 공식 Anthropic 호환 엔드포인트가 없다(2026-12-18 검증 — GLM/Kimi/DeepSeek/Qwen은 각자 공식 엔드포인트를 제공). 따라서 Anthropic 형식 요청을 Gemini API 로 번역하는 로컬 프록시(LiteLLM proxy, BATHOS 관례 포트 4010)가 필수다. 포트 4010 은 탐지 관례다 — `bathos model detect` 가 127.0.0.1:4010 / localhost:4010 / 0.0.0.0:4010 을 gemini 로 분류한다. 이 저장소에서 라이브 연결은 미검증.",
+      "models": [
+        { "id": "gemini/gemini-3-pro-preview", "tier": "flagship", "verified": false, "source": "Firebase AI Logic 문서에 gemini-3-pro-preview 실존 확인(2026-12-18 웹검색) — 접두사 gemini/ 는 LiteLLM 프록시 규약. 사용 전 aistudio.google.com/docs/models 재확인할 것" },
+        { "id": "gemini/gemini-2.5-pro",   "tier": "previous", "verified": false, "source": "공개 문서 다수 — verified=false(직접 재확인 전)" },
+        { "id": "gemini/gemini-2.5-flash", "tier": "fast",     "verified": false, "source": "공개 문서 다수 — verified=false(직접 재확인 전)" }
       ]
     },
 
