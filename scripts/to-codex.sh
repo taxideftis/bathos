@@ -225,7 +225,7 @@ BLOCK
       ;;
     model-switch)
       cat <<'BLOCK'
-**인자 해석**: 멘션($model-switch) 뒤 텍스트를 `<runtime> [model]`(glm|kimi|deepseek|qwen|codex|claude)로 해석한다. 없으면 본문 "1. 무인자"대로 상태+전환 선택지 제시로 진행한다(질문 불필요 — 무인자 흐름이 원본 폴백 그대로).
+**인자 해석**: 멘션($model-switch) 뒤 텍스트를 `<runtime> [model]`(glm|kimi|deepseek|qwen|gemini|codex|claude)로 해석한다. 없으면 본문 "1. 무인자"대로 상태+전환 선택지 제시로 진행한다(질문 불필요 — 무인자 흐름이 원본 폴백 그대로).
 
 **모호하면 반드시 사용자에게 되묻는다**(자의 해석 금지 — E-SKILL-ARG-AMBIGUOUS): 전환 대상 런타임을 잘못 해석하면 잘못된 적용(--apply)으로 이어질 수 있다.
 

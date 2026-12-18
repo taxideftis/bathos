@@ -28,11 +28,12 @@ use std::time::SystemTime;
 /// The runtimes whose keys this store manages — exactly [`Runtime::is_env_global`]'s set.
 /// `claude` (OAuth) and `codex` (own login) are structurally absent: the CLI rejects them
 /// with `E-KEY-RUNTIME-UNSUPPORTED` before anything touches disk.
-pub const KEY_RUNTIMES: [Runtime; 4] = [
+pub const KEY_RUNTIMES: [Runtime; 5] = [
     Runtime::Glm,
     Runtime::Kimi,
     Runtime::Deepseek,
     Runtime::Qwen,
+    Runtime::Gemini,
 ];
 
 /// The env var name a runtime's store file exports (w7 design §2.2).
@@ -52,6 +53,7 @@ pub fn store_var(rt: Runtime) -> &'static str {
         Runtime::Kimi => "BATHOS_KIMI_KEY",
         Runtime::Deepseek => "BATHOS_DEEPSEEK_KEY",
         Runtime::Qwen => "BATHOS_QWEN_KEY",
+        Runtime::Gemini => "BATHOS_GEMINI_KEY",
         // Unreachable through the CLI (non-env-global runtimes are rejected before this is
         // called); arm kept total so adding a Runtime variant stays a compile-checked change.
         Runtime::Claude | Runtime::Codex => "(해당 없음)",
@@ -71,12 +73,12 @@ pub fn parse_key_runtime(s: &str) -> Result<Runtime, String> {
         Ok(rt) if rt.is_env_global() => Ok(rt),
         Ok(rt) => Err(format!(
             "[E-KEY-RUNTIME-UNSUPPORTED] '{name}' 는 키 등록 대상이 아닙니다 — claude는 OAuth, \
-             codex는 자체 로그인을 사용합니다. 키 등록 대상: glm|kimi|deepseek|qwen",
+             codex는 자체 로그인을 사용합니다. 키 등록 대상: glm|kimi|deepseek|qwen|gemini",
             name = rt.as_str()
         )),
         Err(_) => Err(
-            "[E-KEY-RUNTIME-INVALID] 알 수 없는 런타임입니다 — glm|kimi|deepseek|qwen 중 하나를 \
-             지정하세요. (입력값은 안전을 위해 오류 메시지에 표시하지 않습니다)"
+            "[E-KEY-RUNTIME-INVALID] 알 수 없는 런타임입니다 — glm|kimi|deepseek|qwen|gemini 중 \
+             하나를 지정하세요. (입력값은 안전을 위해 오류 메시지에 표시하지 않습니다)"
                 .to_string(),
         ),
     }
