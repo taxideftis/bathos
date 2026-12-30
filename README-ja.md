@@ -1,6 +1,5 @@
 <p align="center">
-  <!-- BATHOS_LANDING_URL — replace href="#" with the landing-page URL once the landing page is live (same marker in all language READMEs) -->
-  <a href="#"><img src=".github/assets/bathos-lockup-transparent.png" alt="BATHOS" width="480"></a>
+  <a href="https://bathos.cc"><img src=".github/assets/bathos-lockup-transparent.png" alt="BATHOS" width="480"></a>
 </p>
 
 # BATHOS
